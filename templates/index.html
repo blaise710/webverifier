@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Web Vérifier — Audit & Reconnaissance Web</title>
+  <style>
+    :root {
+      --bg: #090c10;
+      --panel: #11161f;
+      --panel-2: #171e2b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --yellow: #facc15;
+      --cyan: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --info: #38bdf8;
+      --border: #253042;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.28); }
+      50% { box-shadow: 0 0 18px 2px rgba(250, 204, 21, 0.16); }
+    }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -48; }
+    }
+
+    @keyframes nodePulse {
+      0%, 100% { transform: scale(1); opacity: 0.65; }
+      50% { transform: scale(1.35); opacity: 1; }
+    }
+
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 10px 14px; background: var(--panel);
+      border: 1px solid var(--border); border-radius: 10px; margin-bottom: 14px;
+      animation: fadeSlideUp 0.35s ease-out both;
+    }
+    .logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.15rem; }
+    .shield {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; border-radius: 6px;
+      background: var(--yellow); color: #090c10; font-weight: 900; font-size: 0.85rem;
+      transition: transform 0.25s ease;
+    }
+    .logo:hover .shield { transform: rotate(-6deg) scale(1.06); }
+    .logo span { color: var(--yellow); }
+    .top-right { display: flex; align-items: center; gap: 10px; }
+    .progress-text { font-family: monospace; font-size: 0.9rem; color: var(--yellow); }
+    .btn-sm {
+      padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--text); font-size: 0.8rem;
+      font-weight: 600; cursor: pointer; display: none;
+      transition: border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+    }
+    .btn-sm:hover { border-color: var(--yellow); color: var(--yellow); transform: translateY(-1px); }
+
+    .hero {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; margin-bottom: 14px;
+      animation: fadeSlideUp 0.4s ease-out both;
+    }
+    .hero h1 { margin: 0 0 6px; font-size: 1.5rem; line-height: 1.25; }
+    .hero p { margin: 0 0 14px; color: var(--muted); font-size: 0.92rem; }
+    .hero p strong { color: var(--yellow); }
+    .scan-form { display: flex; flex-wrap: wrap; gap: 10px; }
+    .scan-form input {
+      flex: 1; min-width: 220px; padding: 11px 14px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--panel-2);
+      color: var(--text); font-size: 0.95rem; outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .scan-form input:focus {
+      border-color: var(--yellow);
+      box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.12);
+    }
+    .scan-form button {
+      padding: 11px 20px; border-radius: 8px; border: 1px solid var(--yellow);
+      background: var(--yellow); color: #090c10; font-weight: 800; cursor: pointer;
+      transition: transform 0.15s ease, filter 0.2s ease;
+    }
+    .scan-form button:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+    .scan-form button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .bar-track {
+      height: 6px; width: 100%; background: var(--panel-2);
+      border-radius: 999px; overflow: hidden; margin-top: 12px; display: none;
+    }
+    .bar-fill {
+      height: 100%; width: 0%; background: var(--yellow);
+      transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .msg { margin-top: 8px; font-size: 0.88rem; color: var(--muted); min-height: 18px; }
+
+    .topo-loader {
+      display: none;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+      animation: fadeSlideUp 0.28s ease-out both, pulseBorder 2s infinite;
+    }
+    .topo-loader.active { display: block; }
+    .topo-stage {
+      position: relative;
+      width: 100%;
+      max-width: 780px;
+      height: 190px;
+      margin: 0 auto;
+      display: grid;
+      place-items: center;
+    }
+    .topo-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .flow-line {
+      fill: none;
+      stroke: rgba(56, 189, 248, 0.22);
+      stroke-width: 1.5;
+    }
+    .flow-pulse {
+      fill: none;
+      stroke: var(--yellow);
+      stroke-width: 2.2;
+      stroke-dasharray: 8 16;
+      animation: dashFlow 1.1s linear infinite;
+    }
+    .hub-box {
+      position: relative;
+      z-index: 2;
+      background: #0d121a;
+      border: 1.5px solid var(--yellow);
+      border-radius: 10px;
+      padding: 10px 18px;
+      text-align: center;
+      font-family: monospace;
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.16);
+    }
+    .hub-title { color: var(--yellow); font-weight: 800; font-size: 0.92rem; }
+    .hub-sub { color: var(--muted); font-size: 0.78rem; margin-top: 3px; }
+    .side-labels {
+      position: absolute;
+      inset: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      font-family: monospace;
+      font-size: 0.72rem;
+    }
+    .side-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .side-col.right { text-align: right; }
+    .node-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+    }
+    .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--cyan);
+      animation: nodePulse 1.4s ease-in-out infinite;
+    }
+    .side-col.right .dot { background: var(--yellow); animation-delay: 0.5s; }
+
+    .advisory-box {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; margin-bottom: 14px;
+      animation: fadeSlideUp 0.35s ease-out both;
+    }
+    .advisory-title { margin: 0 0 10px; font-size: 1.05rem; color: var(--yellow); }
+    .acc { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+    .acc:last-child { margin-bottom: 0; }
+    .acc-head {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      background: var(--panel-2); color: var(--text); border: none; padding: 10px 12px;
+      font-size: 0.92rem; font-weight: 700; cursor: pointer; text-align: left;
+      transition: background-color 0.2s ease;
+    }
+    .acc-head:hover { background: #1e283a; }
+    .acc-head .sign { display: inline-block; transition: transform 0.25s ease; }
+    .acc-head.open-state .sign { transform: rotate(180deg); }
+    .acc-head.issues { color: var(--err); }
+    .acc-head.warnings { color: var(--warn); }
+    .acc-head.info { color: var(--info); }
+    .acc-head.passed { color: var(--ok); }
+    .acc-body { display: none; padding: 10px 12px; background: #0d121a; }
+    .acc-body.open { display: block; animation: fadeSlideUp 0.22s ease-out both; }
+    .adv-row { padding: 6px 0; border-bottom: 1px solid #1c2536; font-size: 0.86rem; }
+    .adv-row:last-child { border-bottom: none; }
+    .adv-row .sub { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+      animation: fadeSlideUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .card:hover {
+      border-color: rgba(250, 204, 21, 0.45);
+      transform: translateY(-2px);
+    }
+    .card h3 {
+      margin: 0 0 10px; font-size: 0.98rem; color: var(--yellow);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .kv {
+      display: flex; justify-content: space-between; gap: 10px;
+      padding: 5px 0; border-bottom: 1px solid #1b2434; font-size: 0.85rem;
+    }
+    .kv:last-child { border-bottom: none; }
+    .kv .k { color: var(--muted); flex-shrink: 0; }
+    .kv .v { text-align: right; word-break: break-word; font-family: monospace; font-size: 0.82rem; }
+    .tag-ok { color: var(--ok); font-weight: 700; }
+    .tag-err { color: var(--err); font-weight: 700; }
+    .tag-warn { color: var(--warn); font-weight: 700; }
+    .tag-info { color: var(--info); font-weight: 700; }
+
+    @media (max-width: 640px) {
+      .side-labels { display: none; }
+      .topo-stage { height: 130px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  
+    .history-bar { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; align-items:center; }
+    .hist-chip { background:#111319; border:1px solid var(--line); color:var(--muted); border-radius:999px; padding:4px 10px; font-size:11.5px; cursor:pointer; }
+    .hist-chip:hover { color:var(--text); border-color:#3a404f; }
+    .json-box { display:none; margin-top:14px; background:#0d0f14; border:1px solid var(--line); border-radius:10px; padding:12px; font-family:monospace; font-size:11.5px; color:#c8d1dc; max-height:320px; overflow:auto; white-space:pre-wrap; word-break:break-word; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="logo"><span class="shield">G</span> Web<span>Vérifier</span></div>
+      <div class="top-right">
+        <button type="button" class="btn-sm" id="export-btn" onclick="exportJson()">Exporter JSON</button>
+        <div class="progress-text" id="top-progress">Prêt</div>
+      </div>
+    </div>
+
+    <div class="hero">
+      <h1>Nous vous donnons des rayons X sur votre site Web</h1>
+      <p>En quelques secondes, obtenez une vue technique claire : IP &amp; ASN, DNS &amp; DNSSEC, TLS, certificat SSL, en-têtes HTTP, ports et configuration e-mail. <strong>Usage éducatif et diagnostic autorisé uniquement.</strong></p>
+      <form class="scan-form" onsubmit="startScan(event)">
+        <input id="url-input" type="text" placeholder="https://exemple.com" required />
+        <button id="scan-btn" type="submit">Analyser l'URL</button>
+      </form>
+      <div id="history-bar" class="history-bar"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+        <button type="button" id="copy-json-btn" onclick="copyJsonReport()" style="display:none; background:#151821; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 12px; font-size:12px; cursor:pointer;">Copier JSON</button>
+        <button type="button" id="toggle-json-btn" onclick="toggleJsonBox()" style="display:none; background:#151821; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 12px; font-size:12px; cursor:pointer;">Aperçu JSON</button>
+      </div>
+      <pre id="json-preview" class="json-box"></pre>
+
+      <div class="bar-track" id="bar-track"><div class="bar-fill" id="bar-fill"></div></div>
+      <div class="msg" id="msg">Entrez une URL puis cliquez sur Analyser l'URL.</div>
+    </div>
+
+    <div class="topo-loader" id="topo-loader">
+      <div class="topo-stage">
+        <svg class="topo-svg" viewBox="0 0 780 190" preserveAspectRatio="none">
+          <path class="flow-line" d="M 120 25 C 240 25, 270 95, 390 95" />
+          <path class="flow-line" d="M 120 95 L 390 95" />
+          <path class="flow-line" d="M 120 165 C 240 165, 270 95, 390 95" />
+          <path class="flow-line" d="M 660 25 C 540 25, 510 95, 390 95" />
+          <path class="flow-line" d="M 660 95 L 390 95" />
+          <path class="flow-line" d="M 660 165 C 540 165, 510 95, 390 95" />
+
+          <path class="flow-pulse" d="M 120 25 C 240 25, 270 95, 390 95" />
+          <path class="flow-pulse" d="M 120 95 L 390 95" />
+          <path class="flow-pulse" d="M 120 165 C 240 165, 270 95, 390 95" />
+          <path class="flow-pulse" d="M 660 25 C 540 25, 510 95, 390 95" />
+          <path class="flow-pulse" d="M 660 95 L 390 95" />
+          <path class="flow-pulse" d="M 660 165 C 540 165, 510 95, 390 95" />
+        </svg>
+
+        <div class="side-labels">
+          <div class="side-col">
+            <span class="node-pill"><span class="dot"></span>DNS &amp; ASN</span>
+            <span class="node-pill"><span class="dot"></span>TLS &amp; SSL</span>
+            <span class="node-pill"><span class="dot"></span>PORTS</span>
+          </div>
+          <div class="side-col right">
+            <span class="node-pill">HEADERS<span class="dot"></span></span>
+            <span class="node-pill">SPF / DMARC<span class="dot"></span></span>
+            <span class="node-pill">DNSSEC<span class="dot"></span></span>
+          </div>
+        </div>
+
+        <div class="hub-box">
+          <div class="hub-title">Fetching data</div>
+          <div class="hub-sub" id="hub-counter">0 / 45 checks</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="results" style="display:none;">
+      <div class="advisory-box">
+        <h2 class="advisory-title">Advisory</h2>
+        <div id="advisory-accordions"></div>
+      </div>
+
+      <div class="grid" id="cards-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    let progressTimer = null;
+    let lastReport = null;
+
+    function startScan(e) {
+      e.preventDefault();
+      const input = document.getElementById("url-input");
+      const btn = document.getElementById("scan-btn");
+      const msg = document.getElementById("msg");
+      const track = document.getElementById("bar-track");
+      const fill = document.getElementById("bar-fill");
+      const topProg = document.getElementById("top-progress");
+      const expBtn = document.getElementById("export-btn");
+      const topo = document.getElementById("topo-loader");
+      const hubCounter = document.getElementById("hub-counter");
+
+      const url = input.value.trim();
+      if (!url) return;
+
+      btn.disabled = true;
+      expBtn.style.display = "none";
+      track.style.display = "block";
+      fill.style.width = "4%";
+      if (topo) topo.classList.add("active");
+
+      let current = 0;
+      const totalEstimate = 45;
+      const tStart = performance.now();
+
+      clearInterval(progressTimer);
+      progressTimer = setInterval(() => {
+        if (current < totalEstimate - 2) current += 1;
+        const elapsed = ((performance.now() - tStart) / 1000).toFixed(1);
+        topProg.textContent = `Loading ${current} of ${totalEstimate} (${elapsed}s)`;
+        if (hubCounter) hubCounter.textContent = `${current} / ${totalEstimate} checks`;
+        fill.style.width = `${Math.min(95, Math.round((current / totalEstimate) * 100))}%`;
+        msg.textContent = `Exécution des vérifications (${current}/${totalEstimate})...`;
+      }, 110);
+
+      fetch("/api/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      })
+        .then(async (res) => {
+          const text = await res.text();
+          let data;
+          try {
+            data = JSON.parse(text);
+          } catch (_) {
+            throw new Error(`Réponse non-JSON (${res.status}) : ${text.slice(0, 120)}`);
+          }
+          if (!res.ok) throw new Error(data.error || `Erreur HTTP ${res.status}`);
+          return data;
+        })
+        .then((data) => {
+          clearInterval(progressTimer);
+          if (topo) topo.classList.remove("active");
+          fill.style.width = "100%";
+          const total = data.checks_count || 45;
+          const sec = data.elapsed_sec ?? "?";
+          topProg.textContent = `Loaded ${total} of ${total} (${sec}s)`;
+          msg.textContent = `Analyse terminée pour ${data.target || url}`;
+          lastReport = data;
+          expBtn.style.display = "inline-block";
+          renderAll(data);
+        })
+        .catch((err) => {
+          clearInterval(progressTimer);
+          if (topo) topo.classList.remove("active");
+          fill.style.width = "0%";
+          topProg.textContent = "Erreur";
+          msg.textContent = "Erreur : " + err.message;
+        })
+        .finally(() => {
+          btn.disabled = false;
+        });
+    }
+
+    function exportJson() {
+      if (!lastReport) return;
+      const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `webverifier-${lastReport.host || "audit"}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function kv(k, v) {
+      return `<div class="kv"><span class="k">${k}</span><span class="v">${v ?? "—"}</span></div>`;
+    }
+
+    function renderAll(d) {
+      const resultsEl = document.getElementById("results");
+      const msgEl = document.getElementById("msg");
+      resultsEl.style.display = "block";
+
+      try {
+        const advisories = Array.isArray(d.advisories) ? d.advisories : [];
+        const groups = [
+          { key: "issues", label: "Issues", openDefault: true },
+          { key: "warnings", label: "Warnings", openDefault: false },
+          { key: "info", label: "Informational", openDefault: false },
+          { key: "passed", label: "Passed", openDefault: false },
+        ];
+
+        document.getElementById("advisory-accordions").innerHTML = groups.map((g) => {
+          const items = advisories.filter((a) => a.level === g.key);
+          const rows = items.length
+            ? items.map((a) => `<div class="adv-row"><div>${a.title || ""}</div><div class="sub">${a.detail || ""}</div></div>`).join("")
+            : `<div class="adv-row"><div class="sub">Aucun élément dans cette catégorie.</div></div>`;
+          return `
+            <div class="acc">
+              <button type="button" class="acc-head ${g.key} ${g.openDefault ? "open-state" : ""}" onclick="toggleAcc(this)">
+                <span>${g.label} (${items.length})</span>
+                <span class="sign">${g.openDefault ? "−" : "+"}</span>
+              </button>
+              <div class="acc-body ${g.openDefault ? "open" : ""}">${rows}</div>
+            </div>
+          `;
+        }).join("");
+
+        const asn = d.asn_info || {};
+        const ipRes = d.ip_resolution || {};
+        const tls = d.tls || {};
+        const http = d.http || {};
+        const dns = d.dns || {};
+        const records = dns.records || {};
+        const secTxt = d.security_txt || {};
+        const stackInfo = d.stack_info || { stack: [], trackers: [] };
+        const cookiesInfo = d.cookies_info || { count: 0, items: [] };
+        const rsInfo = d.robots_sitemap || { robots: {}, sitemap: {} };
+        const portDetails = Array.isArray(d.port_details) ? d.port_details : [];
+
+        const networkCard = `
+          <div class="card">
+            <h3>Réseau, IP &amp; ASN</h3>
+            ${kv("IP principale", d.ip)}
+            ${kv("IPv4 (A)", (ipRes.ipv4 || []).join(", ") || "—")}
+            ${kv("IPv6 (AAAA)", (ipRes.ipv6 || []).join(", ") || "—")}
+            ${kv("Reverse DNS (PTR)", (ipRes.ptr || []).join(", ") || "—")}
+            ${kv("ASN", asn.asn ? `<span class="tag-info">${asn.asn}</span>` : "—")}
+            ${kv("Nom AS / Org", asn.org || asn.as_name)}
+            ${kv("Fournisseur (ISP)", asn.isp)}
+            ${kv("Localisation", [asn.city, asn.region, asn.country].filter(Boolean).join(", ") || null)}
+            ${kv("CDN / Infra", (http.providers || []).join(", ") || "—")}
+          </div>
+        `;
+
+        const sslCard = tls.reachable ? `
+          <div class="card">
+            <h3>Certificat SSL</h3>
+            ${kv("Sujet", tls.subject_cn || d.host)}
+            ${kv("Émetteur", tls.issuer_cn)}
+            ${kv("De confiance", '<span class="tag-ok">Oui ✓</span>')}
+            ${kv("Expire le", tls.valid_to)}
+            ${kv("Jours restants", tls.days_left != null ? `${tls.days_left} jours` : "—")}
+            ${kv("Durée de vie", tls.lifespan_days != null ? `${tls.lifespan_days} jours` : "—")}
+            ${kv("Empreinte", tls.fingerprint)}
+            ${kv("SAN", (tls.san || []).slice(0, 4).join(", ") || "—")}
+          </div>
+        ` : `
+          <div class="card">
+            <h3>Certificat SSL</h3>
+            ${kv("État", '<span class="tag-warn">Indisponible</span>')}
+            ${kv("Détail", tls.error || "Port 443 non joignable")}
+          </div>
+        `;
+
+        const tlsCard = tls.reachable ? `
+          <div class="card">
+            <h3>Connexion TLS</h3>
+            ${kv("Protocole", tls.tls_version)}
+            ${kv("Suite chiffrée", tls.cipher)}
+            ${kv("ALPN", tls.alpn)}
+            ${kv("Poignée de main", `${tls.handshake_ms} ms`)}
+            ${kv("TLS 1.3", tls.tls_version === "TLSv1.3" ? '<span class="tag-ok">Activé</span>' : "—")}
+            ${kv("TLS 1.2", tls.tls_version === "TLSv1.2" ? '<span class="tag-ok">Activé</span>' : "—")}
+          </div>
+        ` : `
+          <div class="card">
+            <h3>Connexion TLS</h3>
+            ${kv("État", '<span class="tag-warn">Non négocié</span>')}
+          </div>
+        `;
+
+        const mxList = Array.isArray(dns.mx_details) ? dns.mx_details : [];
+        const mxText = mxList.length ? mxList.map((m) => `${m.host} (${m.priority ?? "?"})`).join(", ") : "—";
+        const soaText = dns.soa ? `${dns.soa.mname} • série ${dns.soa.serial}` : "—";
+
+        const dnsRecordsCard = `
+          <div class="card">
+            <h3>Enregistrements DNS</h3>
+            ${kv("CNAME", (records.CNAME || []).join(", ") || "—")}
+            ${kv("MX", mxText)}
+            ${kv("TXT", `${(records.TXT || []).length} enregistrement(s)`)}
+            ${kv("SOA", soaText)}
+            ${kv("DNSSEC", dns.dnssec && dns.dnssec.enabled ? '<span class="tag-ok">Actif ✓</span>' : '<span class="tag-warn">Non détecté</span>')}
+          </div>
+        `;
+
+        const nsList = Array.isArray(dns.ns_details) ? dns.ns_details : [];
+        const nsCard = `
+          <div class="card">
+            <h3>Serveur DNS</h3>
+            ${kv("Zone", d.host)}
+            ${nsList.length ? nsList.map((n) => kv(n.host, (n.ips || []).join(", ") || "—")).join("") : kv("Serveurs NS", "Aucun")}
+          </div>
+        `;
+
+        const spf = dns.spf || [];
+        const dmarc = dns.dmarc || [];
+        const bimi = dns.bimi || [];
+        const emailCard = `
+          <div class="card">
+            <h3>Configuration des e-mails</h3>
+            ${kv("SPF", spf.length ? '<span class="tag-ok">Trouvé ✓</span>' : '<span class="tag-err">Non trouvé</span>')}
+            ${kv("DMARC", dmarc.length ? '<span class="tag-ok">Trouvé ✓</span>' : '<span class="tag-err">Non trouvé</span>')}
+            ${kv("BIMI", bimi.length ? '<span class="tag-ok">Configuré</span>' : "Non configuré")}
+          </div>
+        `;
+
+        const presentHeaders = http.present_headers || {};
+        const missingHeaders = http.missing_headers || [];
+        const secHttpCard = `
+          <div class="card">
+            <h3>Sécurité HTTP</h3>
+            ${Object.entries(presentHeaders).map(([k, v]) => kv(k, `<span class="tag-ok">${String(v).slice(0, 36)}</span>`)).join("")}
+            ${missingHeaders.map((h) => kv(h, '<span class="tag-err">Manquant</span>')).join("")}
+          </div>
+        `;
+
+        const portsCard = `
+          <div class="card">
+            <h3>Ports &amp; Services</h3>
+            ${portDetails.length ? portDetails.map((p) => kv(`${p.port} / ${p.service}`, '<span class="tag-info">Ouvert</span>')).join("") : kv("Ports sondés", "Aucun ouvert parmi la liste")}
+          </div>
+        `;
+
+        const caaCard = `
+          <div class="card">
+            <h3>Enregistrements CAA</h3>
+            ${kv("Domaine", d.host)}
+            ${kv("Entrées CAA", (records.CAA || []).length)}
+            ${kv("AC autorisées", (dns.caa_cas || []).join(", ") || "Aucune")}
+          </div>
+        `;
+
+        const stackCard = `
+          <div class="card">
+            <h3>Stack &amp; Trackers</h3>
+            ${kv("Stack / Techno", (stackInfo.stack || []).length ? (stackInfo.stack || []).map((s) => `<span class="tag-info">${s}</span>`).join(", ") : "Non détectée")}
+            ${kv("Trackers", (stackInfo.trackers || []).length ? (stackInfo.trackers || []).map((t) => `<span class="tag-warn">${t}</span>`).join(", ") : '<span class="tag-ok">Aucun détecté</span>')}
+          </div>
+        `;
+
+        const cookieItems = Array.isArray(cookiesInfo.items) ? cookiesInfo.items : [];
+        const cookiesCard = `
+          <div class="card">
+            <h3>Audit des Cookies</h3>
+            ${kv("Cookies détectés", cookiesInfo.count || 0)}
+            ${
+              cookieItems.length
+                ? cookieItems.map((c) => {
+                    const flags = [
+                      c.httponly ? "HttpOnly" : "No-HttpOnly",
+                      c.secure ? "Secure" : "No-Secure",
+                      c.samesite ? `SameSite=${c.samesite}` : "No-SameSite"
+                    ].join(" • ");
+                    const okAll = c.httponly && c.secure && Boolean(c.samesite);
+                    const cls = okAll ? "tag-ok" : "tag-warn";
+                    return kv(c.name, `<span class="${cls}">${flags}</span>`);
+                  }).join("")
+                : kv("État", "Aucun cookie Set-Cookie reçu")
+            }
+          </div>
+        `;
+
+        const rob = rsInfo.robots || {};
+        const sit = rsInfo.sitemap || {};
+        const disallowsList = Array.isArray(rob.disallows) ? rob.disallows : [];
+        const robotsSitemapCard = `
+          <div class="card">
+            <h3>Robots.txt &amp; Sitemap</h3>
+            ${kv("robots.txt", rob.found ? '<span class="tag-ok">Trouvé ✓</span>' : '<span class="tag-warn">Absent</span>')}
+            ${kv("Règles Disallow", rob.found ? `${rob.disallow_count ?? disallowsList.length}` : "—")}
+            ${kv("Chemins filtrés", disallowsList.length ? disallowsList.slice(0, 4).join(", ") : "—")}
+            ${kv("Sitemap XML", sit.found ? '<span class="tag-ok">Trouvé ✓</span>' : '<span class="tag-warn">Absent</span>')}
+            ${kv("URL Sitemap", sit.found ? sit.url : "—")}
+          </div>
+        `;
+
+        const secTxtCard = `
+          <div class="card">
+            <h3>Sécurité.txt</h3>
+            ${kv("Présent", secTxt.found ? '<span class="tag-ok">Oui ✓</span>' : '<span class="tag-warn">Absent</span>')}
+            ${kv("URL", secTxt.url)}
+          </div>
+        `;
+
+        const chainList = http.redirect_chain || [];
+        const chainText = chainList.length > 1 ? chainList.map((r) => `${r.status} → ${r.url}`).join(" | ") : "Aucune redirection";
+        const statusCard = http.ok ? `
+          <div class="card">
+            <h3>État du serveur</h3>
+            ${kv("Statut", '<span class="tag-ok">En ligne</span>')}
+            ${kv("Code d'état", `${http.status_code} ${http.reason || ""}`)}
+            ${kv("Serveur", http.server)}
+            ${kv("X-Powered-By", http.powered_by)}
+            ${kv("Temps de réponse", `${http.response_ms} ms`)}
+            ${kv("DNS / TCP / TLS", `${http.dns_ms} / ${http.tcp_ms} / ${http.tls_ms} ms`)}
+            ${kv("Redirections", `${http.redirects_count} (${chainText.slice(0, 50)})`)}
+          </div>
+        ` : `
+          <div class="card">
+            <h3>État du serveur</h3>
+            ${kv("Statut", '<span class="tag-err">Erreur</span>')}
+            ${kv("Détail", http.error)}
+          </div>
+        `;
+
+        const grid = document.getElementById("cards-grid");
+        grid.innerHTML =
+          networkCard + sslCard + tlsCard + dnsRecordsCard + nsCard +
+          emailCard + secHttpCard + portsCard + caaCard + stackCard + cookiesCard + robotsSitemapCard + secTxtCard + statusCard;
+
+        Array.from(grid.children).forEach((card, idx) => {
+          card.style.animationDelay = `${Math.min(idx * 45, 400)}ms`;
+        });
+      } catch (err) {
+        msgEl.textContent = "Erreur d'affichage : " + err.message;
+      }
+    }
+
+    function toggleAcc(btn) {
+      const body = btn.nextElementSibling;
+      const sign = btn.querySelector(".sign");
+      const isOpen = body.classList.contains("open");
+      body.classList.toggle("open");
+      btn.classList.toggle("open-state", !isOpen);
+      if (sign) sign.textContent = isOpen ? "+" : "−";
+    }
+  
+    const HIST_KEY = "webverifier_history_v1";
+
+    function loadHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(HIST_KEY) || "[]");
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveHistory(url) {
+      if (!url) return;
+      const list = [url, ...loadHistory().filter((u) => u !== url)].slice(0, 6);
+      try {
+        localStorage.setItem(HIST_KEY, JSON.stringify(list));
+      } catch (_) {}
+      renderHistory();
+    }
+
+    function pickHistory(url) {
+      const inp = document.getElementById("url-input");
+      if (!inp) return;
+      inp.value = url;
+      inp.form.requestSubmit();
+    }
+
+    function renderHistory() {
+      const bar = document.getElementById("history-bar");
+      if (!bar) return;
+      const list = loadHistory();
+      if (!list.length) {
+        bar.innerHTML = "";
+        return;
+      }
+      bar.innerHTML = `<span style="font-size:11.5px;color:var(--muted);">Récents :</span>` +
+        list.map((u) => `<button type="button" class="hist-chip" onclick="pickHistory('${u.replace(/'/g, "\'")}')">${u}</button>`).join("");
+    }
+
+    function copyJsonReport() {
+      if (!lastReport) return;
+      const text = JSON.stringify(lastReport, null, 2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          document.getElementById("msg").textContent = "Rapport JSON copié dans le presse-papiers.";
+        }).catch(() => {});
+      }
+    }
+
+    function toggleJsonBox() {
+      const box = document.getElementById("json-preview");
+      if (!box || !lastReport) return;
+      const open = box.style.display === "block";
+      if (!open) {
+        box.textContent = JSON.stringify(lastReport, null, 2);
+      }
+      box.style.display = open ? "none" : "block";
+    }
+
+    if (typeof renderAll === "function") {
+      const _origRenderAll = renderAll;
+      renderAll = function(d) {
+        _origRenderAll(d);
+        saveHistory(d.target || document.getElementById("url-input").value.trim());
+        const cBtn = document.getElementById("copy-json-btn");
+        const tBtn = document.getElementById("toggle-json-btn");
+        if (cBtn) cBtn.style.display = "inline-block";
+        if (tBtn) tBtn.style.display = "inline-block";
+      };
+    }
+
+    renderHistory();
+</script>
+</body>
+</html>
